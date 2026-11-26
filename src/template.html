@@ -208,7 +208,7 @@ input[type=text]{flex:1;min-width:0;padding:12px 14px;border-radius:10px;border:
 #fade{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .4s;z-index:40}#fade.on{opacity:1}
 
 /* Results / lose / ending */
-#results,#talk,#lose,#ending{display:grid;place-items:center;background:rgba(7,8,12,.6);padding-block:16px;pointer-events:auto;z-index:25}
+#results,#talk,#lose,#ending,#dailyRes,#shop,#parent{display:grid;place-items:center;background:rgba(7,8,12,.6);padding-block:16px;pointer-events:auto;z-index:25}
 .rcard{width:min(640px,100%);max-height:calc(100% - 16px);overflow:auto;background:var(--panel);backdrop-filter:blur(10px);border:1px solid var(--line);border-radius:16px;padding:22px;display:grid;gap:12px}
 #rTitle{font-family:var(--f-display);font-size:72px;line-height:.8;text-align:center;color:var(--gold)}
 .rpage{display:flex;justify-content:center;gap:18px;align-items:center;font-family:var(--f-display);font-size:30px;letter-spacing:.08em}
@@ -275,6 +275,25 @@ input[type=text]{flex:1;min-width:0;padding:12px 14px;border-radius:10px;border:
 .micbig.live{background:var(--blood);color:#fff;animation:pulse .5s infinite alternate}
 #fsFb{display:grid;justify-items:center;gap:4px;min-height:30px;font-size:18px;color:var(--gold)}
 .rpSaidRow{display:flex;gap:8px;align-items:center}.rpSaidRow .rpSaid{flex:1}
+#dlg.powerline{box-shadow:0 0 0 2px rgba(73,198,255,.6),0 20px 60px rgba(0,0,0,.6)}
+#dlgSay.power .micbig{background:linear-gradient(90deg,#49c6ff,#9be3ff)}
+.pwhint{font-family:var(--f-ar);font-size:14px;color:#9be3ff}
+#shPanel{position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 24px);transform:translateX(-50%);width:min(620px,calc(100% - 32px));background:linear-gradient(180deg,rgba(60,10,10,.92),rgba(20,6,6,.95));border:1px solid var(--blood);border-radius:14px;padding:16px;display:grid;gap:10px;justify-items:center;text-align:center;box-shadow:0 0 50px rgba(226,59,59,.4)}
+.shT{font-family:var(--f-display);font-size:24px;letter-spacing:.12em;color:#ff8a7a}
+.shrow{display:flex;gap:14px;align-items:center}#shEm{font-size:54px}#shWord{font-family:var(--f-display);font-size:clamp(64px,10vw,96px);line-height:.85;color:#fff;text-shadow:0 0 24px rgba(255,90,60,.8)}
+#shAr{font-family:var(--f-ar);color:var(--muted)}#shPanel .timer{width:100%}#shBar{height:100%;background:var(--blood);width:100%}#shFb{color:var(--gold);min-height:22px}
+.mapbtns{display:flex;gap:8px;flex-wrap:wrap}
+.mbtn{display:flex;gap:6px;align-items:center;padding:8px 14px;border-radius:22px;background:rgba(240,195,90,.14);border:1px solid rgba(240,195,90,.5);font-size:16px}
+.mbtn span{font-family:var(--f-ar);font-size:14px}.mbtn b{font-family:var(--f-display);font-size:20px;color:var(--gold)}
+.mbtn.fire{background:rgba(255,106,43,.2);border-color:var(--ember)}.mbtn.ghost{background:transparent;border-color:var(--line)}.mbtn:disabled{opacity:.45;cursor:default}
+.shophead{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}.bal{font-family:var(--f-ar)}.bal b{font-family:var(--f-display);font-size:26px;color:var(--gold)}
+#shopGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.skin{display:grid;gap:6px;justify-items:center;padding:12px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid var(--line);text-align:center}
+.skin.cur{border-color:var(--gold)}.skin b{font-family:var(--f-display);font-size:22px;letter-spacing:.08em}.sar{font-family:var(--f-ar);font-size:13px;color:var(--muted)}
+.swatch{width:64px;height:64px;border-radius:50%;border:2px solid rgba(255,255,255,.25)}.skin .btn{font-size:18px;padding:6px 12px 2px}.skin .btn:disabled{opacity:.5}
+.popt{display:flex;gap:12px;align-items:flex-start;padding:12px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid var(--line);font-family:var(--f-ar);font-size:14px;line-height:1.6;cursor:pointer}
+.popt b{font-size:16px;color:var(--gold)}.popt input{margin-top:6px;accent-color:var(--gold);width:18px;height:18px}
+@media (max-width:700px){#shopGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 #tkMic.off{background:rgba(73,198,255,.18);color:var(--paper);border:1px dashed var(--steel)}
 #micHelp{margin:0 12px 10px;padding:14px 16px;border-radius:12px;background:#121a26;border:1px solid var(--steel);display:grid;gap:8px;font-family:var(--f-ar);direction:rtl}
 #micHelp h3{margin:0;font-size:18px;color:var(--steel)}
@@ -311,6 +330,7 @@ input[type=text]{flex:1;min-width:0;padding:12px 14px;border-radius:10px;border:
     <div class="maphead">
       <div><h1>THE JOURNEY</h1><p dir="rtl">اختر المرحلة. كل مرحلة فيها قصة، ثم ركض، ثم قتال.</p></div>
       <div class="mapstats"><span id="mapPages">📜 0 / 5</span><span>XP <b id="xpTotal2" style="color:var(--gold)">0</b></span></div>
+      <div class="mapbtns"><button id="dailyBtn" class="mbtn fire">🔥 <span>تحدي اليوم</span> <b id="streakN">0</b></button><button id="shopBtn" class="mbtn">🥋 <span>المتجر</span></button><button id="parentBtn" class="mbtn ghost">⚙️ <span>ولي الأمر</span></button></div>
     </div>
     <div class="board">
       <svg viewBox="0 0 1000 560" preserveAspectRatio="none" aria-hidden="true">
@@ -329,7 +349,7 @@ input[type=text]{flex:1;min-width:0;padding:12px 14px;border-radius:10px;border:
 <div id="card" class="layer" hidden><div><div id="cardN">CHAPTER 1</div><div id="cardT">THE IRON DOJO</div><div id="cardA" dir="rtl"></div></div></div>
 
 <div id="dlg" hidden>
-  <div class="dhead"><div id="dlgWho"></div><div class="dbtns"><button id="dlgReplay" class="rep" title="Listen again (R)">🔊 <span>استمع مجددًا</span></button><button id="dlgSlow" class="rep" title="اقرأ مقطعًا مقطعًا">🐢 <span>مقطعًا مقطعًا</span></button><span id="dlgCount" dir="ltr"></span><button id="dlgBack" class="nav" title="Back (←)"><b>◂</b><span dir="rtl">رجوع</span></button><button id="dlgNext" class="nav" title="Next (→ / Enter)"><span dir="rtl">التالي</span><b>▸</b></button></div></div>
+  <div class="dhead"><div id="dlgWho"></div><div class="dbtns"><button id="dlgReplay" class="rep" title="Listen again (R)">🔊 <span>استمع مجددًا</span></button><button id="dlgSlow" class="rep" title="اقرأ مقطعًا مقطعًا">🐢 <span>مقطعًا مقطعًا</span></button><span id="dlgCount" dir="ltr"></span><button id="dlgSkip" class="rep" hidden title="Skip scene">⏩ <span>تخطَّ المشهد</span></button><button id="dlgBack" class="nav" title="Back (←)"><b>◂</b><span dir="rtl">رجوع</span></button><button id="dlgNext" class="nav" title="Next (→ / Enter)"><span dir="rtl">التالي</span><b>▸</b></button></div></div>
   <div id="dlgLine"></div>
   <div id="dlgAr" dir="rtl"></div>
   <div id="dlgSay" hidden><button id="dlgMic" class="micbig sm"><span>🎤</span><span id="dlgMicLbl">اضغط وقل الجملة</span></button><div id="dlgFb"></div></div>
@@ -360,6 +380,14 @@ input[type=text]{flex:1;min-width:0;padding:12px 14px;border-radius:10px;border:
     <div id="qbody"></div>
     <div id="opts" class="opts"></div>
   </div>
+  <div id="shPanel" hidden>
+    <div class="shT">SHOUT TO BLOCK! · اصرخ بالكلمة لتصدّ الهجوم</div>
+    <div class="shrow"><span id="shEm"></span><span id="shWord"></span></div>
+    <div id="shAr" dir="rtl"></div>
+    <div class="timer"><div id="shBar"></div></div>
+    <button id="shMic" class="micbig"><span>🎤</span><span>اضغط واصرخ! (أو المسطرة)</span></button>
+    <div id="shFb"></div>
+  </div>
   <div id="spPanel" hidden>
     <div class="spT">SPECIAL MOVE · قلها بصوت عالٍ</div>
     <div id="spSay">Power Punch!</div>
@@ -380,7 +408,7 @@ input[type=text]{flex:1;min-width:0;padding:12px 14px;border-radius:10px;border:
   <div id="fsSlots"></div>
   <div id="fsTiles"></div>
   <button id="fsReplay" class="rep" title="Listen again (R)">🔊 <span>استمع للجملة</span></button>
-  <div id="fsSay" hidden><button id="fsMic" class="micbig"><span>🎤</span><span id="fsMicLbl">اضغط وقل الجملة</span></button><button id="fsDone" class="btn ghost" hidden>✓ قرأتها بصوت عالٍ</button><div id="fsFb"></div></div>
+  <div id="fsSay" hidden><button id="fsMic" class="micbig"><span>🎤</span><span id="fsMicLbl">اضغط وقل الجملة</span></button><button id="fsDone" class="btn ghost" hidden>✓ قرأتها بصوت عالٍ</button><button id="fsNoSpeak" class="btn ghost" hidden>🙊 لا أستطيع التحدث الآن</button><div id="fsFb"></div></div>
   <div class="rlh" dir="rtl" id="fsHint">رتّب الكلمات لتكوّن الجملة، ثم قلها بصوتك.</div>
 </div>
 
@@ -444,6 +472,31 @@ input[type=text]{flex:1;min-width:0;padding:12px 14px;border-radius:10px;border:
   </div>
 </div>
 
+<div id="dailyRes" class="layer" hidden>
+  <div class="rcard">
+    <div class="bigmsg" id="drTitle" style="color:var(--gold)">DAILY CLEAR</div>
+    <div class="stats"><div class="stat"><b id="drStreak">🔥 1</b><span>أيام متتالية</span></div><div class="stat"><b id="drXp">+0</b><span>نقاط الخبرة</span></div><div class="stat"><b>×2</b><span>مرة في اليوم</span></div></div>
+    <div class="endar" dir="rtl" id="drMsg"></div>
+    <div class="ractions"><button id="drBtn" class="btn">CONTINUE ▸</button></div>
+  </div>
+</div>
+<div id="shop" class="layer" hidden>
+  <div class="rcard">
+    <div class="shophead"><div class="bigmsg" style="color:var(--gold);font-size:64px">DOJO SHOP</div><div class="bal">رصيدك: <b id="shopBal">0</b> XP</div></div>
+    <div class="endar" dir="rtl">اكسب النقاط من المراحل وجمل القوة ⚡ وتحدي اليوم 🔥، ثم افتح بدلات قتال جديدة لفارس.</div>
+    <div id="shopGrid"></div>
+    <div class="ractions"><button id="shopClose" class="btn ghost">CLOSE</button></div>
+  </div>
+</div>
+<div id="parent" class="layer" hidden>
+  <div class="rcard" dir="rtl">
+    <div class="bigmsg" style="color:var(--gold);font-size:56px">⚙️ ولي الأمر</div>
+    <label class="popt"><input type="radio" name="pmode" value="balanced"><span><b>الوضع المتوازن (موصى به)</b><br>جملة أو جملتان ⚡ في كل مشهد للنطق الاختياري مقابل طاقة ونقاط. يكفي نطق 80% من الكلمات، وبعد محاولتين ينتقل مع التشجيع. النطق إلزامي في الضربة النهائية مع زر «لا أستطيع التحدث الآن».</span></label>
+    <label class="popt"><input type="radio" name="pmode" value="strict"><span><b>الوضع الصارم</b><br>كل جمل الحوار إلزامية النطق، ويجب نطق كل كلمة بدقة قبل الانتقال.</span></label>
+    <label class="popt"><input type="checkbox" id="pVoice"><span><b>تشغيل صوت ابني تلقائيًا بعد كل نطق</b><br>زر «اسمع صوتي» يبقى متاحًا دائمًا.</span></label>
+    <div class="ractions"><button id="parentClose" class="btn">تم</button></div>
+  </div>
+</div>
 <div id="banner" class="banner"></div>
 <div id="flash" class="flash"></div>
 <div id="fade"></div>

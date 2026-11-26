@@ -48,6 +48,15 @@ const CHARS = {
   NULL: { name: 'MASTER NULL', color: '#b18cff', v: 'buttery', pitch: .5, scale: 1.12, pal: { main: 0x0b0710, joint: 0x9b5cff, em: 0x12052a } },
   NARRATOR: { name: '', color: '#a9a293', v: 'rounded', pitch: 1 },
 };
+const SKINS = [
+  { id: 'classic', name: 'CLASSIC', ar: 'الكلاسيكي', cost: 0, pal: { main: 0xf3efe6, joint: 0xc8962e, em: 0x2a1200 } },
+  { id: 'shadow', name: 'SHADOW', ar: 'الظل', cost: 300, pal: { main: 0x1c1c24, joint: 0xe23b3b, em: 0x160000 } },
+  { id: 'crimson', name: 'CRIMSON', ar: 'القرمزي', cost: 600, pal: { main: 0x8a1414, joint: 0xf0c35a, em: 0x200000 } },
+  { id: 'jade', name: 'JADE', ar: 'اليَشم', cost: 900, pal: { main: 0x0f6a4a, joint: 0xe8f0e0, em: 0x001a10 } },
+  { id: 'gold', name: 'GOLDEN', ar: 'الذهبي', cost: 1400, pal: { main: 0xd8b25a, joint: 0x3a2a10, em: 0x2a1800 } },
+  { id: 'neon', name: 'NEON', ar: 'النيون', cost: 2000, pal: { main: 0x101018, joint: 0x49c6ff, em: 0x00303a } },
+];
+const skinPal = () => (SKINS.find(k => k.id === store.get('skin', 'classic')) || SKINS[0]).pal;
 const CHAPTERS = [
   { theme: 'dojo', name: 'THE IRON DOJO', ar: 'دوجو الحديد', icon: '🥋', enemy: 'KAITO', ally: 'SENSEI', hp: 100, dmg: 9, tmod: 0, speed: 7, bpm: 108, runEvents: 7, tutorial: true,
     sentence: ['I', 'am', 'ready', 'to', 'fight'], sAr: 'أنا مستعد للقتال',
@@ -420,10 +429,10 @@ function energyOrb(from, to, color) {
 let BASE = null, CLIPS = [];
 class Fighter {
   constructor(id) {
-    const c = CHARS[id]; this.id = id; this.cfg = c; this.scale = c.scale || 1; this.hp = 100; this.maxHp = 100; this.side = -1;
+    const c = CHARS[id]; this.id = id; this.cfg = c; this.pal = id === 'FARIS' ? skinPal() : c.pal; this.scale = c.scale || 1; this.hp = 100; this.maxHp = 100; this.side = -1;
     this.root = SkeletonUtils.clone(BASE); this.mats = [];
     this.root.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; const j = /joint/i.test(o.material.name);
-      o.material = new THREE.MeshStandardMaterial({ color: j ? c.pal.joint : c.pal.main, roughness: j ? .25 : .55, metalness: j ? .75 : .05, emissive: c.pal.em }); this.mats.push(o.material); } });
+      o.material = new THREE.MeshStandardMaterial({ color: j ? this.pal.joint : this.pal.main, roughness: j ? .25 : .55, metalness: j ? .75 : .05, emissive: this.pal.em }); o.material.userData.joint = j; this.mats.push(o.material); } });
     this.root.scale.setScalar(this.scale);
     this.group = new THREE.Group(); this.group.add(this.root); scene.add(this.group);
     this.mixer = new THREE.AnimationMixer(this.root); this.actions = {}; for (const cl of CLIPS) this.actions[cl.name] = this.mixer.clipAction(cl);
@@ -439,7 +448,7 @@ class Fighter {
   idle() { this.hold = false; this.play(this.idleName, { loop: true, fade: .25 }); }
   lungeTo(d, t) { this.lunge = d; this.lungeT = t; this.le = 0; }
   moveTo(x, dur, anim = 'Walk_Loop') { if (anim) this.play(anim, { loop: true, fade: .2 }); return new Promise(r => { this.tw = { from: this.group.position.x, to: x, t: 0, dur, r }; }); }
-  glow(hex, k) { for (const m of this.mats) { m.emissive.setHex(k > 0 ? hex : this.cfg.pal.em); m.emissiveIntensity = k > 0 ? k : 1; } }
+  glow(hex, k) { for (const m of this.mats) { m.emissive.setHex(k > 0 ? hex : this.pal.em); m.emissiveIntensity = k > 0 ? k : 1; } }
   update(dt) {
     this.mixer.update(dt);
     if (this.tw) { const w = this.tw; w.t += dt; const k = Math.min(1, w.t / w.dur); this.group.position.x = w.from + (w.to - w.from) * (k * k * (3 - 2 * k)); if (k >= 1) { this.homeX = w.to; this.tw = null; this.idle(); w.r(); } }
@@ -447,6 +456,7 @@ class Fighter {
     if (this.shake > 0) { this.shake = Math.max(0, this.shake - dt * 3); this.group.position.z = this.baseZ + (Math.random() - .5) * this.shake * .15; }
   }
   get baseZ() { return this._bz ?? 0; } set baseZ(v) { this._bz = v; }
+  recolor(pal) { this.pal = pal; for (const m of this.mats) { m.color.setHex(m.userData.joint ? pal.joint : pal.main); m.emissive.setHex(pal.em); } }
   chest() { return new THREE.Vector3(this.group.position.x - this.side * .1, 1.35 * this.scale, this.group.position.z); }
   dispose() { scene.remove(this.group); this.mats.forEach(m => m.dispose()); this.mixer.stopAllAction(); }
 }
@@ -496,8 +506,15 @@ function loop() {
    DIALOGUE  (karaoke reading support, tap a gold word to hear it)
    ===================================================================== */
 let arHelp = store.get('arHelp', true);
-async function dialog(lines, { cams = true } = {}) {
-  const box = $('#dlg'); box.hidden = false;
+function powerLines(lines) {
+  if (lines.length < 3) return new Set();
+  const idx = lines.map((l, i) => i).filter(i => lines[i][0] !== 'NARRATOR');
+  idx.sort((a, b) => (lines[b][0] === 'FARIS') - (lines[a][0] === 'FARIS') || lines[a][1].split(' ').length - lines[b][1].split(' ').length);
+  return new Set(idx.slice(0, lines.length >= 4 ? 2 : 1));
+}
+async function dialog(lines, { cams = true, skippable = false } = {}) {
+  const box = $('#dlg'); box.hidden = false; const power = powerLines(lines);
+  $('#dlgSkip').hidden = !(skippable && !STRICT()); let skipped = false;
   let i = 0, prevF = null; const doneLines = new Set();
   while (i < lines.length) {
     const [who, en, ar] = lines[i];
@@ -518,26 +535,32 @@ async function dialog(lines, { cams = true } = {}) {
     $('#dlgReplay').onclick = (e) => { e.stopPropagation(); playLine(false); };
     $('#dlgSlow').onclick = (e) => { e.stopPropagation(); playLine(true); };
     playLine(false);
-    // Every line must be spoken correctly (when a microphone is available). Words said correctly stay green, so long lines can be said in parts.
-    const must = !!dict; const fb = $('#dlgFb'); fb.replaceChildren(); $('#dlgSay').hidden = !must; const nextBtn = $('#dlgNext'); nextBtn.disabled = must && !doneLines.has(i);
-    if (must) {
+    // Strict mode: every line must be spoken. Balanced mode: only ⚡ power lines invite speaking, as an optional bonus.
+    const isPower = power.has(i); const must = !!dict && STRICT(); const offer = !!dict && (must || isPower);
+    const fb = $('#dlgFb'); fb.replaceChildren(); $('#dlgSay').hidden = !offer; $('#dlgSay').classList.toggle('power', isPower && !must); const nextBtn = $('#dlgNext'); nextBtn.disabled = must && !doneLines.has(i);
+    $('#dlgMicLbl').textContent = must ? 'اضغط وقل الجملة' : '⚡ قلها واربح طاقة'; box.classList.toggle('powerline', isPower && !must);
+    if (offer) {
+      if (!must && !doneLines.has(i)) fb.append(el('span', 'pwhint', 'جملة قوة ⚡ اختيارية: قلها لتبدأ القتال القادم بطاقة إضافية'));
       const T = sayToks(en); const got = T.map(() => doneLines.has(i)); let fails = 0;
       if (doneLines.has(i)) fb.append(wordsFeedback({ T, res: got }), el('div', 'fsok', '✓'));
       $('#dlgMic').onclick = (e) => { e.stopPropagation(); if (cap || doneLines.has(i)) return; voice.stop(); clearInterval(kt);
         captureSpeech(t => { fb.textContent = t; }).then(async r => {
-          const chk = speechCheck(en, r.text); chk.res.forEach((ok, j) => { if (ok) got[j] = true; }); const all = got.every(Boolean);
+          const chk = speechCheck(en, r.text); chk.res.forEach((ok, j) => { if (ok) got[j] = true; }); const ratio = got.filter(Boolean).length / got.length;
+          const all = got.every(Boolean) || (!STRICT() && (ratio >= .8 || fails >= 2));
           fb.replaceChildren(wordsFeedback({ T, res: got }), voiceChip(r.url, r.conf));
-          if (all) { doneLines.add(i); sfx('ok'); fb.append(el('div', 'fsok', pickOne(['PERFECT! 🌟', 'GREAT! 🌟', 'EXCELLENT! 🌟']))); nextBtn.disabled = false; if (autoVoice && r.url) await playMine(r.url); }
+          if (all) { doneLines.add(i); sfx('ok'); const gain = got.every(Boolean) ? 20 : 10; fb.append(el('div', 'fsok', got.every(Boolean) ? pickOne(['PERFECT! 🌟', 'GREAT! 🌟', 'EXCELLENT! 🌟']) : 'قريب جدًا! أحسنت 👏'));
+            if (!must) { game.bonus = Math.min(60, (game.bonus || 0) + gain); addXP(5); floatText(`+${gain} ⚡`, 'mid'); } nextBtn.disabled = false; if (autoVoice && r.url) await playMine(r.url); }
           else { fails++; sfx('bad'); fb.append(el('div', 'fstry', got.some(Boolean) ? 'أحسنت! بقيت الكلمات الحمراء، قلها بوضوح 💪' : 'لم أسمعها بوضوح. حاول مرة أخرى 💪')); if (fails % 2 === 0) voice.sayChunks(en, { v: c.v, pitch: c.pitch }); }
         }).catch(err => { fb.textContent = micMsg(err); nextBtn.disabled = false; }); };
     }
-    const step = await new Promise(r => { $('#dlgNext').onclick = (e) => { e.stopPropagation(); r(1); }; $('#dlgBack').onclick = (e) => { e.stopPropagation(); if (i > 0) r(-1); }; });
-    $('#dlgNext').onclick = $('#dlgBack').onclick = null;
-    clearInterval(kt); voice.stop();
+    const step = await new Promise(r => { $('#dlgNext').onclick = (e) => { e.stopPropagation(); r(1); }; $('#dlgBack').onclick = (e) => { e.stopPropagation(); if (i > 0) r(-1); }; $('#dlgSkip').onclick = (e) => { e.stopPropagation(); r('skip'); }; });
+    $('#dlgNext').onclick = $('#dlgBack').onclick = $('#dlgSkip').onclick = null;
+    clearInterval(kt); voice.stop(); try { if (cap && dict?.active()) dict.stop(); } catch {}
+    if (step === 'skip') { skipped = true; break; }
     i = Math.max(0, i + step);
   }
   if (prevF && !prevF.hold) prevF.idle();
-  box.hidden = true;
+  box.hidden = true; box.classList.remove('powerline'); return skipped;
 }
 function gloss(anchor, w) { const g = $('#gloss'); g.replaceChildren(el('b', '', w.en), el('span', '', ' = ' + w.ar + ' ' + w.em)); g.hidden = false;
   const r = anchor.getBoundingClientRect(); g.style.left = Math.max(8, Math.min(innerWidth - 230, r.left)) + 'px'; g.style.top = (r.top - 50) + 'px'; clearTimeout(gloss.t); gloss.t = setTimeout(() => g.hidden = true, 2200); }
@@ -647,7 +670,9 @@ async function finishRun() {
 /* =====================================================================
    FIGHT
    ===================================================================== */
-const game = { combo: 0, special: 0, timeBudget: 11, correct: 0, total: 0, met: new Set(), queue: [] };
+function addXP(n) { store.set('xp', store.get('xp', 0) + n); }
+const xpBalance = () => store.get('xp', 0) - store.get('spent', 0);
+const game = { bonus: 0, combo: 0, special: 0, timeBudget: 11, correct: 0, total: 0, met: new Set(), queue: [] };
 function fightPool(ci) {
   const own = BANKS[ci].slice(); const review = BANKS.slice(0, ci).flat().map(e => W[e]).sort((a, b) => lvl(a) - lvl(b)).slice(0, 4).map(w => w.en);
   return own.concat(review);
@@ -731,7 +756,16 @@ function speechCheck(target, said) {
 function wordsFeedback(chk) { const d = el('div', 'wfb'); chk.T.forEach((w, i) => d.append(el('span', 'w ' + (chk.res[i] ? 'ok' : 'miss'), w))); return d; }
 
 /* ---------- recording the student's own voice (to hear himself) ---------- */
-let autoVoice = store.get('myvoice', true);
+let autoVoice = store.get('myvoice2', false);
+/* ---------- parent settings: balanced (speaking = power) or strict (every line must be spoken) ---------- */
+const settings = { mode: store.get('mode', 'balanced') };
+const STRICT = () => settings.mode === 'strict';
+// Fair checking for beginners: in balanced mode 80% of the words is enough, and after 2 tries we move on with encouragement.
+function judgeSpeech(target, text, tries = 0) {
+  const chk = speechCheck(target, text); const ratio = chk.res.filter(Boolean).length / Math.max(1, chk.res.length);
+  const pass = chk.all || (!STRICT() && (ratio >= .8 || tries >= 2));
+  return { chk, pass, close: pass && !chk.all };
+}
 const recorder = {
   stream: null, mr: null, chunks: [],
   async start() { if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) return;
@@ -747,8 +781,8 @@ function voiceChip(url, conf) {
   if (typeof conf === 'number') { const p = Math.round(conf * 100); const m = el('span', 'clar ' + (p >= 80 ? 'hi' : p >= 65 ? 'mid' : 'lo'), `🗣️ وضوح النطق ${p}%`); d.append(m); }
   return d;
 }
-function drawMyVoice() { const b = $('#myVoiceBtn'); if (!b) return; b.hidden = !(STANDALONE && window.MediaRecorder); b.classList.toggle('on', autoVoice); b.title = autoVoice ? 'تشغيل صوتي تلقائيًا: مفعّل' : 'تشغيل صوتي تلقائيًا: متوقف'; }
-$('#myVoiceBtn').onclick = (e) => { e.stopPropagation(); autoVoice = !autoVoice; store.set('myvoice', autoVoice); drawMyVoice(); floatText(autoVoice ? 'سأُسمعك صوتك تلقائيًا' : 'لن أُسمعك صوتك تلقائيًا', 'mid'); };
+function drawMyVoice() { const b = $('#myVoiceBtn'); if (!b) return; b.hidden = !(STANDALONE && window.MediaRecorder); b.classList.toggle('on', autoVoice); b.title = autoVoice ? 'تشغيل صوتي تلقائيًا: مفعّل' : 'تشغيل صوتي تلقائيًا: متوقف'; const pv = $('#pVoice'); if (pv) pv.checked = autoVoice; }
+$('#myVoiceBtn').onclick = (e) => { e.stopPropagation(); autoVoice = !autoVoice; store.set('myvoice2', autoVoice); drawMyVoice(); floatText(autoVoice ? 'سأُسمعك صوتك تلقائيًا' : 'لن أُسمعك صوتك تلقائيًا', 'mid'); };
 
 /* ---------- one spoken answer: recognition + recording, auto-stops after a short silence ---------- */
 let cap = null;
@@ -784,9 +818,9 @@ async function special() {
   for (;;) {
     const heard = await new Promise(res => { spResolve = res; }); spResolve = null;
     if (heard === null) break;
-    const text = typeof heard === 'string' ? heard : heard.text; const chk = speechCheck(sp.say, text);
+    const text = typeof heard === 'string' ? heard : heard.text; const J = judgeSpeech(sp.say, text, tries); const chk = J.chk;
     const fb = $('#spHeard'); fb.replaceChildren(wordsFeedback(chk)); if (heard?.url || typeof heard?.conf === 'number') fb.append(voiceChip(heard.url, heard.conf));
-    if (chk.all) { ok = true; if (autoVoice && heard?.url) await playMine(heard.url); break; }
+    if (J.pass) { ok = true; if (J.close) fb.append(el('div', 'fsok', 'قريب جدًا! 💥')); if (autoVoice && heard?.url) await playMine(heard.url); break; }
     tries++; sfx('bad'); fb.append(el('div', 'sptry', tries >= 3 ? 'NEXT TIME!' : 'Again! قلها بوضوح مرة أخرى 💪'));
     if (tries >= 3) { await sleep(900); break; }
     if (tries === 2) voice.sayChunks(sp.say, { v: 'glassy' });
@@ -817,17 +851,18 @@ async function finalStrike(C) {
     else { b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake'); sfx('bad'); if (++miss >= 2) [...tiles.children].find(x => !x.disabled && x.textContent === target[pos])?.classList.add('hint'); } }; tiles.append(b); }); });
   // Step 2: say it.
   tiles.replaceChildren(); sfx('ok'); $('#fsHint').textContent = '🎤 الآن قل الجملة بصوتك بوضوح لتنفّذ الضربة النهائية'; $('#fsSay').hidden = false; const fb = $('#fsFb');
-  $('#fsMic').hidden = !dict; $('#fsDone').hidden = !!dict;
+  $('#fsMic').hidden = !dict; $('#fsDone').hidden = !!dict; $('#fsNoSpeak').hidden = !dict || STRICT();
   await sleep(300); await voice.say(sentence, { rate: .8 });
   if (!dict) await clickOnce($('#fsDone'));
   else {
     let fails = 0;
     for (;;) {
-      const r = await new Promise(res => { $('#fsMic').onclick = () => { if (cap) return; fb.replaceChildren(); captureSpeech(t => { fb.textContent = t; }).then(res).catch(e => res({ error: e })); }; });
+      const r = await new Promise(res => { $('#fsMic').onclick = () => { if (cap) return; fb.replaceChildren(); captureSpeech(t => { fb.textContent = t; }).then(res).catch(e => res({ error: e })); }; $('#fsNoSpeak').onclick = () => { if (!cap) res({ skip: true }); }; });
+      if (r.skip) break;
       if (r.error) { fb.textContent = micMsg(r.error); $('#fsDone').hidden = false; await clickOnce($('#fsDone')); break; }
-      const chk = speechCheck(sentence, r.text); const clear = r.conf == null || r.conf >= .6;
+      const J = judgeSpeech(sentence, r.text, fails); const chk = J.chk; const clear = !STRICT() || r.conf == null || r.conf >= .6;
       fb.replaceChildren(wordsFeedback(chk), voiceChip(r.url, r.conf));
-      if (chk.all && clear) { sfx('ok'); fb.append(el('div', 'fsok', 'PERFECT! نطق ممتاز 🌟')); if (autoVoice && r.url) await playMine(r.url); else await sleep(900); break; }
+      if (J.pass && clear) { sfx('ok'); fb.append(el('div', 'fsok', J.close ? 'قريب جدًا! هيا ننهي القتال 💥' : 'PERFECT! نطق ممتاز 🌟')); if (autoVoice && r.url) await playMine(r.url); else await sleep(900); break; }
       fails++; sfx('bad'); fb.append(el('div', 'fstry', !chk.all ? 'الكلمات الحمراء لم تُسمع بوضوح. حاول مرة أخرى 💪' : 'الكلمات صحيحة! قلها بصوت أوضح قليلًا.'));
       if (autoVoice && r.url) await playMine(r.url);
       if (fails % 2 === 0) await voice.sayChunks(sentence, {});
@@ -844,17 +879,37 @@ async function bossPhase2(C) {
   await dialog([C.phase2]); bpm = 150; musicIntense = true; enemy.idleName = 'Idle_Loop'; enemy.idle(); FIGHT_CAM(); await banner('PHASE 2', 'red', 1000);
 }
 
-async function fight(C, ci, startHp) {
-  const pool = fightPool(ci); game.queue = []; game.combo = 0; game.special = 0; game.correct = 0; game.total = 0;
+/* ---------- speaking inside the fight: the enemy's super attack is blocked only by shouting the word ---------- */
+async function shoutBlock(C, w) {
+  enemy.glow(0xff2020, 1.2); sfx('charge'); cam.shake = .5; await banner('SUPER ATTACK!', 'red', 800);
+  const p = $('#shPanel'); p.hidden = false; $('#shWord').textContent = w.en.toUpperCase(); $('#shEm').textContent = w.em; $('#shAr').textContent = arHelp ? w.ar : ''; $('#shFb').textContent = '';
+  voice.say(w.en, { rate: .85 }); const bar = $('#shBar'); const total = 8000 + game.timeBudget * 150; const t0 = performance.now(); let started = false, raf = 0;
+  const result = await new Promise(res => {
+    const tick = () => { const k = 1 - (performance.now() - t0) / total; bar.style.width = Math.max(0, k * 100) + '%'; if (k <= 0 && !started) { res(false); return; } raf = requestAnimationFrame(tick); }; tick();
+    const go = () => { if (started || cap) return; started = true; captureSpeech(tx => { $('#shFb').textContent = tx; }).then(r => { const ws = sayToks(r.text); res(ws.some(x => x === w.en || lev(x, w.en) <= (w.en.length > 4 ? 1 : 0))); }).catch(() => res(false)); };
+    $('#shMic').onclick = go; shoutKey = go;
+  });
+  cancelAnimationFrame(raf); shoutKey = null; p.hidden = true; enemy.glow(0, 0);
+  if (result) {
+    sfx('block'); player.play('Sword_Block', { speed: 1.3 }); burst(new THREE.Vector3(-.3, 1.4, 0), 0x49c6ff, 70, 4); banner('ROAR BLOCK!', 'gold', 900); mark(w, true); game.correct++; game.total++;
+    await sleep(500); game.combo++; await playerAttack(true); enemy.hp = Math.max(0, enemy.hp - 8); game.special = Math.min(100, game.special + 25); hud();
+  } else { mark(w, false); game.total++; game.combo = 0; showTeach(w, false, 1800); await enemyAttack(C, true); }
+}
+let shoutKey = null;
+addEventListener('keydown', (e) => { if (shoutKey && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); shoutKey(); } });
+
+async function fight(C, ci, startHp, customPool) {
+  const pool = customPool || fightPool(ci); game.queue = []; game.combo = 0; game.special = Math.min(100, game.bonus || 0); game.bonus = 0; game.correct = 0; game.total = 0;
   placeForArena(); player.hp = startHp; enemy.hp = enemy.maxHp = C.hp; if (theme.aura) theme.aura.intensity = 0; bpm = C.bpm;
   player.group.position.x = -3.4; enemy.group.position.x = 3.6; WIDE_CAM(); $('#hud').hidden = false; $('#eName').textContent = CHARS[C.enemy].name; hud();
   await Promise.all([player.moveTo(-1.05, 1.4), enemy.moveTo(1.05 + (enemy.scale - 1) * .6, 1.4)]);
-  await dialog([C.taunt]); FIGHT_CAM(); musicIntense = true;
+  await dialog([C.taunt]); FIGHT_CAM(); musicIntense = true; if (game.special > 0) floatText(`⚡ +${game.special}`, 'mid');
   sfx('gong'); await banner(CHARS[C.enemy].name, '', 1000); voice.say('Fight!', { v: 'glassy', rate: 1 }); await banner('FIGHT!', 'red', 800);
   let n = 0, phase2 = false;
   while (player.hp > 0 && enemy.hp > 0) {
     if (game.special >= 100) { await special(); continue; }
     if (C.boss && !phase2 && enemy.hp <= enemy.maxHp / 2) { phase2 = true; await bossPhase2(C); }
+    if (dict && n > 0 && n % 5 === 4) { n++; const w2 = nextWord(pool); game.met.add(w2.en); await shoutBlock(C, w2); hud(); continue; }
     const defend = n % 3 === 2; n++; const w = nextWord(pool); game.met.add(w.en);
     if (defend) { enemy.glow(0xff2020, .5); sfx('charge'); }
     const r = await ask(w, pool, { defend, tmod: C.tmod + (phase2 ? -2 : 0) }); enemy.glow(phase2 ? 0x9b5cff : 0, phase2 ? 1.6 : 0);
@@ -887,7 +942,8 @@ async function playChapter(ci) {
   const C = CHAPTERS[ci]; bpm = C.bpm; game.met = new Set();
   await fade(() => { setTheme(C.theme); setMode('arena'); setupCast(C); WIDE_CAM(); cam.pos.set(0, 2.6, 8); });
   await chapterCard(ci, C);
-  await dialog(C.intro);
+  const replay = prog.done > ci; game.bonus = 0;
+  await dialog(C.intro, { skippable: replay });
   await banner('RUN!', 'gold', 800);
   const runWords = BANKS[ci].concat(ci > 0 ? BANKS[ci - 1].slice(0, 4) : []);
   let runP; await fade(() => { runP = runnerStart(C, runWords); }); const run = await runP;
@@ -901,7 +957,7 @@ async function playChapter(ci) {
     if (!won) { $('#lose').hidden = false; await clickOnce($('#loseBtn')); $('#lose').hidden = true; }
   }
   placeForArena(); WIDE_CAM(); enemy.play('Idle_No_Loop', { loop: true }); enemy.hold = false;
-  await dialog(C.outro);
+  await dialog(C.outro, { skippable: replay });
   const acc = game.total ? game.correct / game.total : 0; const stars = acc >= .95 ? 3 : acc >= .8 ? 2 : 1;
   const first = prog.done === ci; prog.done = Math.max(prog.done, ci + 1); prog.stars[ci] = Math.max(prog.stars[ci] || 0, stars); store.set('prog', prog);
   await reward(ci, C, { acc, stars, coins: run.coins, first });
@@ -911,7 +967,7 @@ async function playChapter(ci) {
 function reward(ci, C, r) {
   return new Promise(done => {
     const p = $('#results'); p.hidden = false; cam.mode = 'orbit';
-    const xp = game.correct * 10 + r.coins * 5 + 50; const total = store.get('xp', 0) + xp; store.set('xp', total);
+    const xp = game.correct * 10 + r.coins * 5 + 50; addXP(xp);
     $('#rTitle').textContent = 'CHAPTER CLEAR'; $('#rPage').textContent = `📜 PAGE ${ci + 1} / 5`; $('#rStars').textContent = '★'.repeat(r.stars) + '☆'.repeat(3 - r.stars);
     $('#rAcc').textContent = Math.round(r.acc * 100) + '%'; $('#rCoinsR').textContent = r.coins; $('#rXp').textContent = '+' + xp;
     const list = $('#rList'); list.replaceChildren();
@@ -932,6 +988,47 @@ async function ending() {
 }
 
 /* =====================================================================
+   DAILY CHALLENGE · DOJO SHOP · PARENT SETTINGS
+   ===================================================================== */
+const dayStr = (d = new Date()) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+function dailyState() { const d = store.get('daily', { last: '', streak: 0 }); const y = dayStr(new Date(Date.now() - 864e5)); const today = dayStr();
+  return { ...d, doneToday: d.last === today, alive: d.last === today || d.last === y }; }
+async function playDaily() {
+  const maxCi = Math.min(prog.done, CHAPTERS.length) - 1; const ci = Math.floor(Math.random() * (maxCi + 1)); const base = CHAPTERS[ci];
+  const C = { ...base, hp: 90, boss: false, phase2: null, taunt: [base.enemy, 'Daily challenge! Are you ready?', 'تحدي اليوم! هل أنت مستعد؟'] };
+  const pool = BANKS.slice(0, prog.done).flat().map(e => W[e]).sort((a, b) => lvl(a) - lvl(b)).slice(0, 14).map(w => w.en);
+  game.met = new Set(); game.bonus = 0;
+  await fade(() => { setTheme(C.theme); setMode('arena'); setupCast(C); if (ally) ally.group.visible = false; WIDE_CAM(); });
+  const c = $('#card'); $('#cardN').textContent = 'DAILY CHALLENGE'; $('#cardT').textContent = '🔥 ' + C.name; $('#cardA').textContent = 'تحدي اليوم'; c.hidden = false; c.classList.remove('on'); void c.offsetWidth; c.classList.add('on'); sfx('gong'); await sleep(2600); c.hidden = true;
+  const won = await fight(C, ci, 100, pool);
+  const st = dailyState(); let xp = game.correct * 10 + (won ? 50 : 10);
+  if (won && !st.doneToday) { const streak = st.alive ? st.streak + 1 : 1; store.set('daily', { last: dayStr(), streak }); xp *= 2; }
+  addXP(xp); const st2 = dailyState();
+  $('#drTitle').textContent = won ? 'DAILY CLEAR' : 'NICE TRY'; $('#drStreak').textContent = `🔥 ${st2.alive ? st2.streak : 0}`; $('#drXp').textContent = '+' + xp;
+  $('#drMsg').textContent = won ? (st.doneToday ? 'أنهيت تحدي اليوم مسبقًا. النقاط المضاعفة مرة واحدة في اليوم.' : 'ممتاز! نقاط مضاعفة، والسلسلة مستمرة. عُد غدًا!') : 'لا بأس! جرّب مرة أخرى لتحافظ على السلسلة.';
+  $('#dailyRes').hidden = false; await clickOnce($('#drBtn')); $('#dailyRes').hidden = true;
+}
+function openShop() {
+  const sh = $('#shop'); sh.hidden = false; const grid = $('#shopGrid'); const owned = new Set(store.get('owned', ['classic'])); const cur = store.get('skin', 'classic');
+  $('#shopBal').textContent = xpBalance(); grid.replaceChildren();
+  SKINS.forEach(k => { const card = el('div', 'skin' + (k.id === cur ? ' cur' : ''));
+    const sw = el('div', 'swatch'); sw.style.background = `linear-gradient(135deg, #${k.pal.main.toString(16).padStart(6, '0')} 55%, #${k.pal.joint.toString(16).padStart(6, '0')} 55%)`;
+    card.append(sw, el('b', '', k.name), el('span', 'sar', k.ar));
+    const btn = el('button', 'btn'); if (k.id === cur) { btn.textContent = 'EQUIPPED ✓'; btn.disabled = true; }
+    else if (owned.has(k.id)) { btn.textContent = 'EQUIP'; btn.onclick = () => { store.set('skin', k.id); player?.recolor(k.pal); sfx('ok'); openShop(); }; }
+    else { btn.textContent = `${k.cost} XP`; btn.disabled = xpBalance() < k.cost; btn.onclick = () => { if (xpBalance() < k.cost) return; store.set('spent', store.get('spent', 0) + k.cost); owned.add(k.id); store.set('owned', [...owned]); store.set('skin', k.id); player?.recolor(k.pal); sfx('coin'); floatText('NEW OUTFIT!', 'mid'); openShop(); }; }
+    card.append(btn); grid.append(card); });
+}
+$('#shopClose').onclick = () => { $('#shop').hidden = true; refreshMapHeader(); };
+function openParent() { $('#parent').hidden = false; document.querySelector(`input[name=pmode][value=${settings.mode}]`).checked = true; $('#pVoice').checked = autoVoice; }
+document.querySelectorAll('input[name=pmode]').forEach(r => r.onchange = () => { settings.mode = r.value; store.set('mode', r.value); });
+$('#pVoice').onchange = () => { autoVoice = $('#pVoice').checked; store.set('myvoice2', autoVoice); drawMyVoice(); };
+$('#parentClose').onclick = () => { $('#parent').hidden = true; };
+function refreshMapHeader() { const st = dailyState(); const db = $('#dailyBtn'); db.disabled = prog.done < 1;
+  db.querySelector('span').textContent = prog.done < 1 ? 'تحدي اليوم 🔒' : st.doneToday ? 'تحدي اليوم ✓' : 'تحدي اليوم';
+  $('#streakN').textContent = st.alive ? st.streak : 0; $('#xpTotal2').textContent = store.get('xp', 0); }
+
+/* =====================================================================
    WORLD MAP  (travel between places)
    ===================================================================== */
 const NODES = [[10, 78], [31, 56], [50, 72], [70, 42], [88, 18]];
@@ -942,7 +1039,8 @@ function showMap(animateFrom = -1) {
     $('#mapPath').setAttribute('d', mapPath()); $('#mapPathDone').setAttribute('d', mapPath());
     const path = $('#mapPathDone'); const L = path.getTotalLength(); const seg = (i) => { if (i <= 0) return 0; let lo = 0, hi = L; const [tx] = NODES[i]; for (let k = 0; k < 30; k++) { const mid = (lo + hi) / 2; if (path.getPointAtLength(mid).x < tx * 10) lo = mid; else hi = mid; } return hi; };
     const doneLen = (i) => seg(Math.min(i, NODES.length - 1)); path.style.strokeDasharray = L; path.style.strokeDashoffset = L - doneLen(animateFrom >= 0 ? animateFrom : prog.done);
-    $('#mapPages').textContent = `📜 ${Math.min(prog.done, 5)} / 5`; $('#xpTotal2').textContent = store.get('xp', 0);
+    $('#mapPages').textContent = `📜 ${Math.min(prog.done, 5)} / 5`; refreshMapHeader();
+    $('#dailyBtn').onclick = () => { if (prog.done < 1) return; audioInit(); musicStart(); m.hidden = true; pick('daily'); }; $('#shopBtn').onclick = () => { audioInit(); openShop(); }; $('#parentBtn').onclick = openParent;
     const badges = [];
     CHAPTERS.forEach((C, i) => { const [x, y] = NODES[i]; const unlocked = i <= prog.done;
       const node = el('div', 'node' + (unlocked ? '' : ' locked') + (i < prog.done ? ' done' : '') + (i === Math.min(prog.done, 4) ? ' next' : '')); node.style.left = x + '%'; node.style.top = y + '%';
@@ -1057,10 +1155,10 @@ async function reviewSend(viaVoice = false, rec = null) {
   if (rec?.url && autoVoice) await playMine(rec.url);
   if (rv.mode === 'repeat' || rv.mode === 'clarity') {
     const target = rv.mode === 'repeat' ? q.model : rv.target;
-    if (dict && !viaVoice) { senseiSays('Please say it with your voice. Press 🎤', 'من فضلك قلها بصوتك. اضغط زر 🎤', modelCard(target)); rv.busy = false; setInputEnabled(true); return; }
-    const chk = viaVoice ? speechCheck(target, text) : { all: repeatScore(target, text) >= .7, T: sayToks(target), res: [] };
-    const clear = !viaVoice || rec?.conf == null || rec.conf >= .65;
-    if (chk.all && clear) {
+    if (dict && !viaVoice && STRICT()) { senseiSays('Please say it with your voice. Press 🎤', 'من فضلك قلها بصوتك. اضغط زر 🎤', modelCard(target)); rv.busy = false; setInputEnabled(true); return; }
+    const J = viaVoice ? judgeSpeech(target, text, rv.repeatTries) : { pass: repeatScore(target, text) >= .7, chk: { all: repeatScore(target, text) >= .7, T: sayToks(target), res: [] } }; const chk = J.chk;
+    const clear = !viaVoice || rec?.conf == null || rec.conf >= (STRICT() ? .65 : .45);
+    if (J.pass && clear) {
       if (rv.mode === 'repeat') await success(q, text, 1, 'You said it! Great job!', viaVoice, '', '', rec);
       else await success(q, text, rv.pending, pickOne(['Perfect! Very clear!', 'Excellent pronunciation!', 'Clear and correct!']), viaVoice, rv.correction, '', rec);
       return;
@@ -1076,7 +1174,7 @@ async function reviewSend(viaVoice = false, rec = null) {
   if (r.meaning && r.full) {
     const stars = Math.max(1, 4 - rv.attempt);
     const praise = r.praise || (r.ws.includes('because') ? "Great! You used 'because'!" : rv.attempt === 1 ? (r.ws.length >= 6 ? 'Wow! A long, full sentence!' : pickOne(PRAISE_FIRST)) : pickOne(PRAISE_FIX));
-    if (viaVoice && typeof rec?.conf === 'number' && rec.conf < .65) {
+    if (viaVoice && typeof rec?.conf === 'number' && rec.conf < (STRICT() ? .65 : .45)) {
       Object.assign(rv, { mode: 'clarity', target: r.correction || text, pending: stars, correction: r.correction, repeatTries: 0 });
       senseiSays('Correct answer! Now say it again, more clearly.', 'إجابة صحيحة! الآن قلها مرة أخرى بوضوح أكثر.', modelCard(rv.target)); rv.busy = false; setInputEnabled(true); return;
     }
@@ -1203,6 +1301,7 @@ Promise.all([loadModel('fighter.json'), loadModel('moves2.json')]).then(([a, b])
 $('#startBtn').onclick = async () => {
   audioInit(); musicStart(); $('#title').hidden = true;
   let from = -1;
-  for (;;) { const ci = await showMap(from); const before = prog.done; await playChapter(ci); from = prog.done > before ? before : -1;
+  for (;;) { const ci = await showMap(from); if (ci === 'daily') { await playDaily(); from = -1; await fade(() => { setTheme(CHAPTERS[Math.min(prog.done, 4)].theme); setMode('arena'); setupCast(CHAPTERS[Math.min(prog.done, 4)]); if (ally) ally.group.visible = false; }); continue; }
+    const before = prog.done; await playChapter(ci); from = prog.done > before ? before : -1;
     await fade(() => { setTheme(CHAPTERS[Math.min(prog.done, 4)].theme); setMode('arena'); setupCast(CHAPTERS[Math.min(prog.done, 4)]); if (ally) ally.group.visible = false; }); }
 };
