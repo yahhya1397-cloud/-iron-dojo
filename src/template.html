@@ -259,6 +259,22 @@ input[type=text]{flex:1;min-width:0;padding:12px 14px;border-radius:10px;border:
 .rpH{font-family:var(--f-ar);color:var(--muted);margin-top:6px}
 .rpSaid{text-align:left;padding:8px 12px;border-radius:8px;background:rgba(107,59,18,.45);font-size:18px}
 #tkMic{width:50px;border-radius:10px;background:var(--steel);color:#04121e;font-size:20px}#tkMic.live{background:var(--blood);color:#fff}
+#myVoiceBtn{opacity:.5}#myVoiceBtn.on{opacity:1;background:rgba(79,224,138,.2);border-color:var(--good)}
+.vchip{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px}
+.vplay{padding:4px 12px;border-radius:14px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.25);font-family:var(--f-ar);font-size:13px;color:var(--paper)}
+.vplay:hover{background:rgba(255,255,255,.22)}
+.clar{font-family:var(--f-ar);font-size:13px;padding:3px 10px;border-radius:12px}.clar.hi{background:rgba(79,224,138,.18);color:var(--good)}.clar.mid{background:rgba(240,195,90,.18);color:var(--gold)}.clar.lo{background:rgba(226,59,59,.2);color:#ff8a7a}
+.wfb{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;justify-content:center}.wfb .w{padding:3px 9px;border-radius:8px;font-weight:700;font-size:19px}
+.wfb .w.ok{background:rgba(79,224,138,.18);color:var(--good)}.wfb .w.miss{background:rgba(226,59,59,.2);color:#ff8a7a;text-decoration:underline wavy}
+.sptry,.fstry{font-family:var(--f-ar);color:#ff9a8a;margin-top:6px}.fsok{font-family:var(--f-display);font-size:30px;color:var(--good);margin-top:6px}
+#dlgSay{display:flex;gap:14px;align-items:center;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:10px}
+#dlgFb{display:flex;flex-wrap:wrap;gap:8px;align-items:center;flex:1;min-width:0;font-size:17px;color:var(--gold)}#dlgFb .wfb{margin:0;justify-content:flex-start}#dlgFb .vchip{margin:0}
+.micbig.sm{padding:10px 20px;font-size:16px}
+#fsSay{display:grid;gap:10px;justify-items:center;width:100%}
+.micbig{display:flex;align-items:center;gap:12px;padding:14px 30px;border-radius:40px;background:var(--steel);color:#04121e;font-family:var(--f-ar);font-weight:800;font-size:20px}
+.micbig.live{background:var(--blood);color:#fff;animation:pulse .5s infinite alternate}
+#fsFb{display:grid;justify-items:center;gap:4px;min-height:30px;font-size:18px;color:var(--gold)}
+.rpSaidRow{display:flex;gap:8px;align-items:center}.rpSaidRow .rpSaid{flex:1}
 #tkMic.off{background:rgba(73,198,255,.18);color:var(--paper);border:1px dashed var(--steel)}
 #micHelp{margin:0 12px 10px;padding:14px 16px;border-radius:12px;background:#121a26;border:1px solid var(--steel);display:grid;gap:8px;font-family:var(--f-ar);direction:rtl}
 #micHelp h3{margin:0;font-size:18px;color:var(--steel)}
@@ -316,6 +332,7 @@ input[type=text]{flex:1;min-width:0;padding:12px 14px;border-radius:10px;border:
   <div class="dhead"><div id="dlgWho"></div><div class="dbtns"><button id="dlgReplay" class="rep" title="Listen again (R)">🔊 <span>استمع مجددًا</span></button><button id="dlgSlow" class="rep" title="اقرأ مقطعًا مقطعًا">🐢 <span>مقطعًا مقطعًا</span></button><span id="dlgCount" dir="ltr"></span><button id="dlgBack" class="nav" title="Back (←)"><b>◂</b><span dir="rtl">رجوع</span></button><button id="dlgNext" class="nav" title="Next (→ / Enter)"><span dir="rtl">التالي</span><b>▸</b></button></div></div>
   <div id="dlgLine"></div>
   <div id="dlgAr" dir="rtl"></div>
+  <div id="dlgSay" hidden><button id="dlgMic" class="micbig sm"><span>🎤</span><span id="dlgMicLbl">اضغط وقل الجملة</span></button><div id="dlgFb"></div></div>
 </div>
 <div id="gloss" hidden></div>
 
@@ -363,10 +380,11 @@ input[type=text]{flex:1;min-width:0;padding:12px 14px;border-radius:10px;border:
   <div id="fsSlots"></div>
   <div id="fsTiles"></div>
   <button id="fsReplay" class="rep" title="Listen again (R)">🔊 <span>استمع للجملة</span></button>
-  <div class="rlh" dir="rtl">رتّب الكلمات لتكوّن الجملة وتنهي القتال.</div>
+  <div id="fsSay" hidden><button id="fsMic" class="micbig"><span>🎤</span><span id="fsMicLbl">اضغط وقل الجملة</span></button><button id="fsDone" class="btn ghost" hidden>✓ قرأتها بصوت عالٍ</button><div id="fsFb"></div></div>
+  <div class="rlh" dir="rtl" id="fsHint">رتّب الكلمات لتكوّن الجملة، ثم قلها بصوتك.</div>
 </div>
 
-<div class="topbtns"><button id="arToggle" class="ib" title="Arabic help">مساعدة عربية</button><button id="speedBtn" class="ib" title="سرعة الصوت">🚶</button><button id="muteBtn" class="ib" title="Sound">🔊</button></div>
+<div class="topbtns"><button id="arToggle" class="ib" title="Arabic help">مساعدة عربية</button><button id="speedBtn" class="ib" title="سرعة الصوت">🚶</button><button id="myVoiceBtn" class="ib" hidden>🎧</button><button id="muteBtn" class="ib" title="Sound">🔊</button></div>
 
 <div id="results" class="layer" hidden>
   <div class="rcard">

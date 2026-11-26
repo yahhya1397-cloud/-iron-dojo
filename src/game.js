@@ -199,6 +199,7 @@ function sfx(type) {
   else if (type === 'block') { osc('square', 900, 500, .12, .15); noise(4000, 3, .4, .08, 'bandpass'); }
   else if (type === 'whoosh') { const n = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain(); n.buffer = noiseBuf(.4); f.type = 'bandpass'; f.Q.value = 2; f.frequency.setValueAtTime(400, t); f.frequency.exponentialRampToValueAtTime(3000, t + .2); env(g, .05, .35, .3); n.connect(f).connect(g).connect(master); n.start(t); }
   else if (type === 'ok') [660, 990, 1320].forEach((f, i) => osc('triangle', f, 0, .35, .22, t + i * .06));
+  else if (type === 'tick') { osc('sine', 880, 0, .09, .3); osc('sine', 1320, 0, .12, .25, t + .1); }
   else if (type === 'coin') { osc('square', 988, 0, .08, .12); osc('square', 1319, 0, .25, .12, t + .08); }
   else if (type === 'bad') osc('sawtooth', 160, 90, .35, .25);
   else if (type === 'charge') osc('sawtooth', 110, 880, 1, .25);
@@ -497,7 +498,7 @@ function loop() {
 let arHelp = store.get('arHelp', true);
 async function dialog(lines, { cams = true } = {}) {
   const box = $('#dlg'); box.hidden = false;
-  let i = 0, prevF = null;
+  let i = 0, prevF = null; const doneLines = new Set();
   while (i < lines.length) {
     const [who, en, ar] = lines[i];
     const c = CHARS[who] || CHARS.NARRATOR; const f = cast[who];
@@ -517,6 +518,19 @@ async function dialog(lines, { cams = true } = {}) {
     $('#dlgReplay').onclick = (e) => { e.stopPropagation(); playLine(false); };
     $('#dlgSlow').onclick = (e) => { e.stopPropagation(); playLine(true); };
     playLine(false);
+    // Every line must be spoken correctly (when a microphone is available). Words said correctly stay green, so long lines can be said in parts.
+    const must = !!dict; const fb = $('#dlgFb'); fb.replaceChildren(); $('#dlgSay').hidden = !must; const nextBtn = $('#dlgNext'); nextBtn.disabled = must && !doneLines.has(i);
+    if (must) {
+      const T = sayToks(en); const got = T.map(() => doneLines.has(i)); let fails = 0;
+      if (doneLines.has(i)) fb.append(wordsFeedback({ T, res: got }), el('div', 'fsok', '✓'));
+      $('#dlgMic').onclick = (e) => { e.stopPropagation(); if (cap || doneLines.has(i)) return; voice.stop(); clearInterval(kt);
+        captureSpeech(t => { fb.textContent = t; }).then(async r => {
+          const chk = speechCheck(en, r.text); chk.res.forEach((ok, j) => { if (ok) got[j] = true; }); const all = got.every(Boolean);
+          fb.replaceChildren(wordsFeedback({ T, res: got }), voiceChip(r.url, r.conf));
+          if (all) { doneLines.add(i); sfx('ok'); fb.append(el('div', 'fsok', pickOne(['PERFECT! 🌟', 'GREAT! 🌟', 'EXCELLENT! 🌟']))); nextBtn.disabled = false; if (autoVoice && r.url) await playMine(r.url); }
+          else { fails++; sfx('bad'); fb.append(el('div', 'fstry', got.some(Boolean) ? 'أحسنت! بقيت الكلمات الحمراء، قلها بوضوح 💪' : 'لم أسمعها بوضوح. حاول مرة أخرى 💪')); if (fails % 2 === 0) voice.sayChunks(en, { v: c.v, pitch: c.pitch }); }
+        }).catch(err => { fb.textContent = micMsg(err); nextBtn.disabled = false; }); };
+    }
     const step = await new Promise(r => { $('#dlgNext').onclick = (e) => { e.stopPropagation(); r(1); }; $('#dlgBack').onclick = (e) => { e.stopPropagation(); if (i > 0) r(-1); }; });
     $('#dlgNext').onclick = $('#dlgBack').onclick = null;
     clearInterval(kt); voice.stop();
@@ -694,50 +708,137 @@ async function enemyAttack(C, heavy) {
   if (heavy && player.hp > 0) player.play('Hit_Knockback', { then: 'LayToIdle' }); else player.play('Hit_Chest');
   burst(player.chest(), 0xff5a4a, heavy ? 50 : 30); sfx(heavy ? 'big' : 'hit'); hitStop = .06; cam.shake = heavy ? 1 : .6; flash('red'); hud(); await sleep(heavy ? 1600 : 600);
 }
-let spResolve = null, heardText = '', talkDict = false;
-const SPECIALS = [{ say: 'Power Punch!', keys: ['power', 'punch'], ar: 'لكمة القوة' }, { say: 'Fire Strike!', keys: ['fire', 'strike'], ar: 'ضربة النار' }, { say: 'I am strong!', keys: ['strong'], ar: 'أنا قوي' }, { say: 'Be brave!', keys: ['brave'], ar: 'كن شجاعًا' }];
+let spResolve = null;
+const SPECIALS = [{ say: 'Power Punch!', ar: 'لكمة القوة' }, { say: 'Fire Strike!', ar: 'ضربة النار' }, { say: 'I am strong!', ar: 'أنا قوي' }, { say: 'Be brave!', ar: 'كن شجاعًا' }];
 const norm = (s) => (s || '').toLowerCase().replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim();
 function lev(a, b) { const d = Array.from({ length: a.length + 1 }, (_, i) => [i]); for (let j = 1; j <= b.length; j++) d[0][j] = j; for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); return d[a.length][b.length]; }
-const matchPhrase = (heard, sp) => { const ws = norm(heard).split(' ').filter(Boolean); return ws.length > 0 && sp.keys.every(k => ws.some(x => x === k || lev(x, k) <= (k.length > 4 ? 2 : 1))); };
+
+/* ---------- pronunciation check: every word of the target must be recognized ---------- */
+const CONTRACT = [[/\bi'm\b/g, 'i am'], [/\bit's\b/g, 'it is'], [/\bhe's\b/g, 'he is'], [/\bshe's\b/g, 'she is'], [/\bthat's\b/g, 'that is'], [/\blet's\b/g, 'let us'], [/\bdon't\b/g, 'do not'], [/\bdoesn't\b/g, 'does not'], [/\bcan't\b/g, 'can not'], [/\bcannot\b/g, 'can not'],
+  [/\byou're\b/g, 'you are'], [/\bwe're\b/g, 'we are'], [/\bthey're\b/g, 'they are'], [/\bwasn't\b/g, 'was not'], [/\bisn't\b/g, 'is not'], [/\baren't\b/g, 'are not'], [/\bi'll\b/g, 'i will'], [/\bwe'll\b/g, 'we will']];
+const DIGITS = { 0: 'zero', 1: 'one', 2: 'two', 3: 'three', 4: 'four', 5: 'five', 6: 'six', 7: 'seven', 8: 'eight', 9: 'nine', 10: 'ten' };
+function expand(s) { let t = (s || '').toLowerCase().replace(/[’`]/g, "'"); for (const [r, v] of CONTRACT) t = t.replace(r, v); return t.replace(/\b(10|[0-9])\b/g, (m) => DIGITS[m]); }
+const sayToks = (s) => norm(expand(s)).split(' ').filter(Boolean);
+// Story names are often heard differently by speech recognition; accept close forms for names only.
+const NAME_ALTS = { kaito: ['kyoto', 'kite', 'kaido', 'kato', 'kaitou', 'kaiito'], mei: ['may', 'me', 'mae', 'mai'], null: ['knoll', 'nole', 'nil', 'noel', 'nul', 'nulle'], goro: ['gorro', 'gora', 'gorow', 'gorrow'],
+  faris: ['farris', 'ferris', 'paris', 'fares', 'pharis'], ryu: ['rio', 'ryo', 'ru'], sensei: ['sensay', 'sensai', 'sense', 'sensei'], viper: ['vipers', 'viber'] };
+function wordOk(t, w) { if (t === w) return true; const alts = NAME_ALTS[t]; return !!alts && (alts.includes(w) || lev(t, w) <= 2); }
+function speechCheck(target, said) {
+  const T = sayToks(target), S = sayToks(said), used = new Set();
+  const res = T.map(t => { const i = S.findIndex((w, k) => !used.has(k) && wordOk(t, w)); if (i >= 0) { used.add(i); return true; } return false; });
+  return { T, res, all: res.length > 0 && res.every(Boolean) };
+}
+function wordsFeedback(chk) { const d = el('div', 'wfb'); chk.T.forEach((w, i) => d.append(el('span', 'w ' + (chk.res[i] ? 'ok' : 'miss'), w))); return d; }
+
+/* ---------- recording the student's own voice (to hear himself) ---------- */
+let autoVoice = store.get('myvoice', true);
+const recorder = {
+  stream: null, mr: null, chunks: [],
+  async start() { if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) return;
+    try { if (!this.stream) this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+      this.chunks = []; this.mr = new MediaRecorder(this.stream); this.mr.ondataavailable = (e) => { if (e.data.size) this.chunks.push(e.data); }; this.mr.start(); } catch { this.mr = null; } },
+  stop() { return new Promise(res => { const mr = this.mr; this.mr = null; if (!mr || mr.state === 'inactive') { res(null); return; }
+    mr.onstop = () => { const blob = new Blob(this.chunks, { type: mr.mimeType || 'audio/webm' }); res(blob.size > 1500 ? URL.createObjectURL(blob) : null); }; try { mr.stop(); } catch { res(null); } }); },
+};
+function playMine(url) { if (!url) return Promise.resolve(); voice.stop(); const a = new Audio(url); return new Promise(res => { a.onended = res; a.onerror = res; a.play().catch(res); setTimeout(res, 12000); }); }
+function voiceChip(url, conf) {
+  const d = el('div', 'vchip');
+  if (url) { const b = el('button', 'vplay', '▶️ اسمع صوتي'); b.onclick = (e) => { e.stopPropagation(); playMine(url); }; d.append(b); }
+  if (typeof conf === 'number') { const p = Math.round(conf * 100); const m = el('span', 'clar ' + (p >= 80 ? 'hi' : p >= 65 ? 'mid' : 'lo'), `🗣️ وضوح النطق ${p}%`); d.append(m); }
+  return d;
+}
+function drawMyVoice() { const b = $('#myVoiceBtn'); if (!b) return; b.hidden = !(STANDALONE && window.MediaRecorder); b.classList.toggle('on', autoVoice); b.title = autoVoice ? 'تشغيل صوتي تلقائيًا: مفعّل' : 'تشغيل صوتي تلقائيًا: متوقف'; }
+$('#myVoiceBtn').onclick = (e) => { e.stopPropagation(); autoVoice = !autoVoice; store.set('myvoice', autoVoice); drawMyVoice(); floatText(autoVoice ? 'سأُسمعك صوتك تلقائيًا' : 'لن أُسمعك صوتك تلقائيًا', 'mid'); };
+
+/* ---------- one spoken answer: recognition + recording, auto-stops after a short silence ---------- */
+let cap = null;
+function captureSpeech(onText) {
+  return new Promise((resolve, reject) => {
+    if (!dict) { reject({ code: 'unavailable' }); return; }
+    cap = { text: '', conf: 1, gotConf: false, onText, resolve, timer: 0, max: 0 };
+    voice.stop(); // never let the microphone hear the game's own voice
+    const go = () => dict.start({ language: 'en-US' }).then(() => { sfx('tick'); recorder.start(); if (cap) cap.max = setTimeout(() => { if (dict.active()) dict.stop(); }, 20000); }).catch(e => { cap = null; reject(e || {}); });
+    if (STANDALONE) setTimeout(go, 250); else go(); // Claude's dictation must start inside the click itself
+  });
+}
+function wireDictation() {
+  dict.onPartial(({ text }) => { if (!cap || !text) return; clearTimeout(cap.timer); cap.onText?.((cap.text + ' ' + (text || '')).trim() + '…'); });
+  dict.onFinal(({ text, confidence }) => { if (!cap) return; cap.text = (cap.text + ' ' + (text || '')).replace(/\s+/g, ' ').trim();
+    if (typeof confidence === 'number' && confidence > 0) { cap.conf = Math.min(cap.conf, confidence); cap.gotConf = true; }
+    cap.onText?.(cap.text); clearTimeout(cap.timer); cap.timer = setTimeout(() => { if (dict.active()) dict.stop(); }, 2200); });
+  dict.onState(({ state }) => { const live = state !== 'idle'; document.querySelectorAll('#tkMic,#spMic,#fsMic,#dlgMic').forEach(b => b.classList.toggle('live', live));
+    $('#spMicLbl').textContent = live ? '🔴 تكلّم الآن…' : 'اضغط وقل العبارة'; $('#fsMicLbl').textContent = live ? '🔴 تكلّم الآن…' : 'اضغط وقل الجملة'; $('#dlgMicLbl').textContent = live ? '🔴 تكلّم الآن…' : 'اضغط وقل الجملة';
+    if (!live && cap) { const c = cap; cap = null; clearTimeout(c.timer); clearTimeout(c.max); recorder.stop().then(url => c.resolve({ text: c.text.trim(), conf: c.gotConf ? c.conf : null, url })); } });
+  markMic();
+}
+const micMsg = (e) => e?.code === 'not_granted' ? 'اسمح للموقع باستخدام الميكروفون من أيقونة الإعدادات بجانب الرابط، ثم حدّث الصفحة.' : e?.code === 'no_mic' ? 'لم يُعثر على ميكروفون.' : 'تعذّر تشغيل الميكروفون.';
+
+/* ---------- special move: say the phrase clearly ---------- */
 async function special() {
   const sp = SPECIALS[Math.random() * SPECIALS.length | 0]; $('#qPanel').hidden = true; const p = $('#spPanel'); p.hidden = false; sfx('charge'); player.play('Spell_Simple_Enter', { then: 'Spell_Simple_Idle_Loop' });
   camShot([-2.6, 1.5, 3.4], [0, 1.3, 0]); $('#spSay').textContent = sp.say; $('#spAr').textContent = sp.ar; $('#spHeard').textContent = '';
   $('#spMic').hidden = !dict; $('#spTypeWrap').hidden = !!dict; $('#spHint').hidden = !!dict; $('#spType').value = ''; if (!dict) setTimeout(() => $('#spType').focus(), 50);
   $('#spReplay').onclick = () => voice.say(sp.say, { rate: .75, v: 'glassy' });
   voice.say(sp.say, { rate: .85, v: 'glassy' });
-  const ok = await new Promise(res => { spResolve = (h) => res(matchPhrase(h, sp)); }); spResolve = null; try { await dict?.stop(); } catch {}
+  let tries = 0, ok = false;
+  for (;;) {
+    const heard = await new Promise(res => { spResolve = res; }); spResolve = null;
+    if (heard === null) break;
+    const text = typeof heard === 'string' ? heard : heard.text; const chk = speechCheck(sp.say, text);
+    const fb = $('#spHeard'); fb.replaceChildren(wordsFeedback(chk)); if (heard?.url || typeof heard?.conf === 'number') fb.append(voiceChip(heard.url, heard.conf));
+    if (chk.all) { ok = true; if (autoVoice && heard?.url) await playMine(heard.url); break; }
+    tries++; sfx('bad'); fb.append(el('div', 'sptry', tries >= 3 ? 'NEXT TIME!' : 'Again! قلها بوضوح مرة أخرى 💪'));
+    if (tries >= 3) { await sleep(900); break; }
+    if (tries === 2) voice.sayChunks(sp.say, { v: 'glassy' });
+  }
+  try { if (dict?.active()) await dict.stop(); } catch {}
   await sleep(400); p.hidden = true; FIGHT_CAM();
   if (ok) { banner(sp.say.toUpperCase(), 'gold', 1100); sfx('ok'); const d = player.play('Spell_Simple_Shoot'); await sleep(Math.min(d * 450, 600));
     await energyOrb(new THREE.Vector3(player.group.position.x + .4, 1.4, 0), enemy.chest(), 0x49c6ff);
     enemy.hp = Math.max(0, enemy.hp - 28); enemy.play('Hit_Knockback', { then: 'LayToIdle' }); burst(enemy.chest(), 0x7ad9ff, 120, 6); sfx('big'); hitStop = .2; cam.shake = 1.4; flash('blue'); game.special = 0; hud(); await sleep(1700); }
   else { player.idle(); floatText('NEXT TIME!', 'left'); game.special = 60; hud(); await sleep(400); }
 }
-function wireDictation() {
-  dict.onPartial(({ text }) => { if (spResolve && text) $('#spHeard').textContent = text + '…'; });
-  dict.onFinal(({ text }) => { if (spResolve) { heardText += text; $('#spHeard').textContent = heardText.trim(); const r = spResolve; setTimeout(() => r && r(heardText), 350); }
-    else if (talkDict && !$('#talk').hidden) { const i = $('#tkInput'); i.value = (i.value + text).trimStart(); } });
-  dict.onState(({ state }) => { const live = state !== 'idle'; $('#spMic').classList.toggle('live', live); $('#tkMic').classList.toggle('live', live); $('#spMicLbl').textContent = live ? 'LISTENING… تكلّم الآن' : 'اضغط وقل العبارة'; if (!live) { if (talkDict && !$('#talk').hidden && $('#tkInput').value.trim()) reviewSend(true); talkDict = false; } });
-  markMic();
-}
-$('#spMic').onclick = () => { if (!dict) return; heardText = ''; dict.start({ language: 'en-US' }).catch(e => { if (STANDALONE) { $('#spHeard').textContent = e?.code === 'not_granted' ? 'اسمح للموقع باستخدام الميكروفون من أيقونة الإعدادات بجانب الرابط، ثم حدّث الصفحة.' : 'تعذّر تشغيل الميكروفون، اكتب العبارة.'; $('#spTypeWrap').hidden = false; return; } if (e?.code === 'not_granted') { dict = null; $('#spMic').hidden = true; $('#spTypeWrap').hidden = false; } }); };
+$('#spMic').onclick = () => { if (!dict || !spResolve || cap) return;
+  captureSpeech(t => { $('#spHeard').textContent = t; }).then(r => { if (spResolve) spResolve(r); }).catch(e => { $('#spHeard').textContent = micMsg(e); $('#spTypeWrap').hidden = false; }); };
 $('#spTypeGo').onclick = () => spResolve && spResolve($('#spType').value);
 $('#spType').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); spResolve && spResolve($('#spType').value); } });
-$('#spSkip').onclick = () => spResolve && spResolve('');
+$('#spSkip').onclick = () => spResolve && spResolve(null);
 
+/* ---------- final strike: arrange the words, then SAY the sentence clearly ---------- */
 async function finalStrike(C) {
   enemy.play('Idle_No_Loop', { loop: true, fade: .3 }); enemy.hold = true; camShot([-1.6, 1.5, 3.2], [.6, 1.2, 0]); musicIntense = false;
   const p = $('#fsPanel'); p.hidden = false; $('#fsAr').textContent = C.sAr; const slots = $('#fsSlots'), tiles = $('#fsTiles'); slots.replaceChildren(); tiles.replaceChildren();
-  const target = C.sentence; let pos = 0, miss = 0; target.forEach(() => slots.append(el('span', 'slot', '')));
-  $('#fsReplay').onclick = () => voice.say(target.join(' '), { rate: .75 });
-  voice.say(target.join(' '), { rate: .8 });
+  $('#fsSay').hidden = true; $('#fsFb').replaceChildren(); $('#fsHint').textContent = 'رتّب الكلمات لتكوّن الجملة، ثم قلها بصوتك.';
+  const target = C.sentence; const sentence = target.join(' '); let pos = 0, miss = 0; target.forEach(() => slots.append(el('span', 'slot', '')));
+  $('#fsReplay').onclick = () => voice.say(sentence, { rate: .75 });
+  voice.say(sentence, { rate: .8 });
   await new Promise(done => { shuffle(target.map((t, i) => ({ t, i }))).forEach(({ t }) => { const b = el('button', 'tile', t); b.onclick = () => {
     if (t === target[pos]) { slots.children[pos].textContent = t; slots.children[pos].classList.add('fill'); b.disabled = true; b.classList.add('used'); sfx('coin'); voice.say(t, { rate: .9 }); pos++; miss = 0; if (pos === target.length) done(); }
     else { b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake'); sfx('bad'); if (++miss >= 2) [...tiles.children].find(x => !x.disabled && x.textContent === target[pos])?.classList.add('hint'); } }; tiles.append(b); }); });
-  await sleep(300); p.hidden = true; sayAs('FARIS', target.join(' ') + '!'); FIGHT_CAM();
+  // Step 2: say it.
+  tiles.replaceChildren(); sfx('ok'); $('#fsHint').textContent = '🎤 الآن قل الجملة بصوتك بوضوح لتنفّذ الضربة النهائية'; $('#fsSay').hidden = false; const fb = $('#fsFb');
+  $('#fsMic').hidden = !dict; $('#fsDone').hidden = !!dict;
+  await sleep(300); await voice.say(sentence, { rate: .8 });
+  if (!dict) await clickOnce($('#fsDone'));
+  else {
+    let fails = 0;
+    for (;;) {
+      const r = await new Promise(res => { $('#fsMic').onclick = () => { if (cap) return; fb.replaceChildren(); captureSpeech(t => { fb.textContent = t; }).then(res).catch(e => res({ error: e })); }; });
+      if (r.error) { fb.textContent = micMsg(r.error); $('#fsDone').hidden = false; await clickOnce($('#fsDone')); break; }
+      const chk = speechCheck(sentence, r.text); const clear = r.conf == null || r.conf >= .6;
+      fb.replaceChildren(wordsFeedback(chk), voiceChip(r.url, r.conf));
+      if (chk.all && clear) { sfx('ok'); fb.append(el('div', 'fsok', 'PERFECT! نطق ممتاز 🌟')); if (autoVoice && r.url) await playMine(r.url); else await sleep(900); break; }
+      fails++; sfx('bad'); fb.append(el('div', 'fstry', !chk.all ? 'الكلمات الحمراء لم تُسمع بوضوح. حاول مرة أخرى 💪' : 'الكلمات صحيحة! قلها بصوت أوضح قليلًا.'));
+      if (autoVoice && r.url) await playMine(r.url);
+      if (fails % 2 === 0) await voice.sayChunks(sentence, {});
+    }
+  }
+  await sleep(300); p.hidden = true; FIGHT_CAM();
   await banner('FINAL STRIKE', 'gold', 900); const d = player.play('Spell_Simple_Shoot'); await sleep(Math.min(d * 450, 600));
   await energyOrb(new THREE.Vector3(player.group.position.x + .4, 1.4, 0), enemy.chest(), 0xffd27a);
   burst(enemy.chest(), 0xffd27a, 160, 7); sfx('big'); hitStop = .35; cam.shake = 1.4; flash('blue'); enemy.hold = false; enemy.play('Death01', { hold: true });
 }
+if (TEST) TEST.fs = (i = 0) => finalStrike(CHAPTERS[i]);
 async function bossPhase2(C) {
   $('#qPanel').hidden = true; sfx('charge'); enemy.play('Spell_Simple_Enter', { then: 'Spell_Simple_Idle_Loop' }); enemy.glow(0x9b5cff, 1.6); if (theme.aura) theme.aura.intensity = 12;
   await dialog([C.phase2]); bpm = 150; musicIntense = true; enemy.idleName = 'Idle_Loop'; enemy.idle(); FIGHT_CAM(); await banner('PHASE 2', 'red', 1000);
@@ -896,7 +997,7 @@ const REVIEW = [
 const PRAISE_FIRST = ['Perfect! A full, correct sentence!', 'Excellent! Clear and correct!', 'Great answer! Full sentence!'];
 const PRAISE_FIX = ['Well done! You fixed it!', 'Yes! Much better!', 'Great! You did it!'];
 const pickOne = (a) => a[Math.random() * a.length | 0];
-const rv = { ci: 0, qi: 0, attempt: 1, stars: [], said: [], mode: 'answer', busy: false, back: 'results', repeatTries: 0 };
+const rv = { ci: 0, qi: 0, attempt: 1, stars: [], said: [], saidUrls: [], mode: 'answer', busy: false, back: 'results', repeatTries: 0, target: '', pending: 0, correction: '' };
 const toks = (s) => norm(s).split(' ').filter(Boolean);
 const hasKey = (ws, alts) => alts.some(a => ws.some(x => x === a || (a.length > 4 && lev(x, a) <= 1)));
 function localEval(q, text) { const ws = toks(text); return { ws, meaning: q.keys.every(g => hasKey(ws, g)), full: ws.length >= 3 }; }
@@ -914,7 +1015,7 @@ function drawDots() { const d = $('#tkDots'); d.replaceChildren(); REVIEW[rv.ci]
 function setInputEnabled(on) { $('#tkSend').disabled = !on; $('#tkInput').disabled = !on; $('#tkMic').disabled = !on; if (on) $('#tkInput').focus(); }
 
 async function openReview(ci, back) {
-  Object.assign(rv, { ci, qi: 0, attempt: 1, stars: [], said: [], mode: 'answer', busy: false, back, repeatTries: 0 });
+  Object.assign(rv, { ci, qi: 0, attempt: 1, stars: [], said: [], saidUrls: [], mode: 'answer', busy: false, back, repeatTries: 0 });
   $('#tkLog').replaceChildren(); $('#tkReport').hidden = true; $('#tkLog').hidden = false; $('.tkin').hidden = false;
   $('#tkSub').textContent = `مراجعة مرحلة: ${CHAPTERS[ci].ar} · أجب بصوتك 🎤 أو بالكتابة`; $('#talk').hidden = false; audioInit();
   senseiSays(`Let's talk about the ${CHAPTERS[ci].name.toLowerCase()}. I have five questions. Answer in full sentences.`, 'لنتحدث عن هذه المرحلة. عندي خمسة أسئلة. أجب بجمل كاملة.');
@@ -949,23 +1050,37 @@ Reply with ONLY a JSON object:
   const meaning = loc.meaning || ai?.meaning === true; const full = (loc.full || ai?.full === true) && !(ai && ai.full === false && loc.ws.length < 3);
   return { meaning, full, ws: loc.ws, praise: String(ai?.praise || '').slice(0, 120), feedback: String(ai?.feedback || '').slice(0, 140), correction: String(ai?.correction || '').slice(0, 200), tip: String(ai?.tip_ar || '').slice(0, 160) };
 }
-async function reviewSend(viaVoice = false) {
-  const text = $('#tkInput').value.trim(); if (!text || rv.busy || rv.mode === 'done') return; $('#tkInput').value = '';
-  addBubble('me', text); rv.busy = true; setInputEnabled(false); const q = REVIEW[rv.ci][rv.qi];
-  if (rv.mode === 'repeat') {
-    const ok = repeatScore(q.model, text) >= .7;
-    if (ok) await success(q, text, 1, 'You said it! Great job!', viaVoice);
-    else { rv.repeatTries++; sfx('bad'); const b = senseiSays('Almost! Listen and try again.', 'قريب جدًا! استمع وحاول مرة أخرى.', modelCard(q.model));
-      if (rv.repeatTries >= 2) { const sk = el('button', 'btn ghost skip', 'NEXT ▸'); sk.onclick = () => { sk.remove(); rv.stars[rv.qi] = rv.stars[rv.qi] || 0; nextQuestion(); }; b.append(sk); }
-      rv.busy = false; setInputEnabled(true); }
-    return;
+async function reviewSend(viaVoice = false, rec = null) {
+  const text = (rec ? rec.text : $('#tkInput').value).trim(); if (!text || rv.busy || rv.mode === 'done') return; $('#tkInput').value = '';
+  const me = addBubble('me', text); if (rec && (rec.url || typeof rec.conf === 'number')) me.append(voiceChip(rec.url, rec.conf));
+  rv.busy = true; setInputEnabled(false); const q = REVIEW[rv.ci][rv.qi];
+  if (rec?.url && autoVoice) await playMine(rec.url);
+  if (rv.mode === 'repeat' || rv.mode === 'clarity') {
+    const target = rv.mode === 'repeat' ? q.model : rv.target;
+    if (dict && !viaVoice) { senseiSays('Please say it with your voice. Press 🎤', 'من فضلك قلها بصوتك. اضغط زر 🎤', modelCard(target)); rv.busy = false; setInputEnabled(true); return; }
+    const chk = viaVoice ? speechCheck(target, text) : { all: repeatScore(target, text) >= .7, T: sayToks(target), res: [] };
+    const clear = !viaVoice || rec?.conf == null || rec.conf >= .65;
+    if (chk.all && clear) {
+      if (rv.mode === 'repeat') await success(q, text, 1, 'You said it! Great job!', viaVoice, '', '', rec);
+      else await success(q, text, rv.pending, pickOne(['Perfect! Very clear!', 'Excellent pronunciation!', 'Clear and correct!']), viaVoice, rv.correction, '', rec);
+      return;
+    }
+    rv.repeatTries++; sfx('bad');
+    const b = senseiSays(chk.all ? 'Almost! Say it a little more clearly.' : 'Almost! Try again.', chk.all ? 'قريب! الكلمات صحيحة، قلها بوضوح أكثر.' : 'قريب! الكلمات الحمراء لم تُسمع بوضوح. حاول مرة أخرى.', viaVoice ? wordsFeedback(chk) : null);
+    b.append(modelCard(target));
+    if (rv.repeatTries % 2 === 0) setTimeout(() => voice.sayChunks(target, { v: 'buttery' }), 1800);
+    if (rv.repeatTries >= 5) { const sk = el('button', 'btn ghost skip', 'تخطَّ ▸'); sk.onclick = () => { sk.remove(); rv.stars[rv.qi] = rv.stars[rv.qi] || 0; nextQuestion(); }; b.append(sk); }
+    rv.busy = false; setInputEnabled(true); return;
   }
   const typing = addBubble('sensei', '…'); const r = await judge(q, text, viaVoice); typing.remove();
   if (r.meaning && r.full) {
     const stars = Math.max(1, 4 - rv.attempt);
-    let praise = r.praise || (r.ws.includes('because') ? "Great! You used 'because'!" : rv.attempt === 1 ? (r.ws.length >= 6 ? 'Wow! A long, full sentence!' : pickOne(PRAISE_FIRST)) : pickOne(PRAISE_FIX));
-    await success(q, text, stars, praise, viaVoice, r.correction, r.tip);
-    return;
+    const praise = r.praise || (r.ws.includes('because') ? "Great! You used 'because'!" : rv.attempt === 1 ? (r.ws.length >= 6 ? 'Wow! A long, full sentence!' : pickOne(PRAISE_FIRST)) : pickOne(PRAISE_FIX));
+    if (viaVoice && typeof rec?.conf === 'number' && rec.conf < .65) {
+      Object.assign(rv, { mode: 'clarity', target: r.correction || text, pending: stars, correction: r.correction, repeatTries: 0 });
+      senseiSays('Correct answer! Now say it again, more clearly.', 'إجابة صحيحة! الآن قلها مرة أخرى بوضوح أكثر.', modelCard(rv.target)); rv.busy = false; setInputEnabled(true); return;
+    }
+    await success(q, text, stars, praise, viaVoice, r.correction, r.tip, rec); return;
   }
   rv.attempt++; sfx('bad');
   if (r.meaning && !r.full) {
@@ -980,11 +1095,11 @@ async function reviewSend(viaVoice = false) {
   rv.busy = false; setInputEnabled(true);
 }
 function startRepeat(q) {
-  rv.mode = 'repeat'; senseiSays("Listen, then say it with me:", 'استمع، ثم قلها معي:', modelCard(q.model));
-  setTimeout(() => voice.say(q.model, { v: 'buttery', rate: .7 }), 1600); rv.busy = false; setInputEnabled(true);
+  rv.mode = 'repeat'; rv.repeatTries = 0; senseiSays("Listen, then say it with me:", 'استمع، ثم قلها معي بصوتك:', modelCard(q.model));
+  setTimeout(() => voice.sayChunks(q.model, { v: 'buttery' }), 1800); rv.busy = false; setInputEnabled(true);
 }
-async function success(q, text, stars, praise, viaVoice, correction, tip) {
-  rv.stars[rv.qi] = stars; rv.said.push(correction || text); sfx('ok');
+async function success(q, text, stars, praise, viaVoice, correction, tip, rec) {
+  rv.stars[rv.qi] = stars; rv.said.push(correction || text); rv.saidUrls.push(rec?.url || null); sfx('ok');
   const extra = el('div', 'praise'); extra.append(el('span', 'pstars', '★'.repeat(stars) + '☆'.repeat(3 - stars))); if (viaVoice) extra.append(el('span', 'pvoice', '🗣️ نطق واضح'));
   const b = senseiSays(praise, null, extra);
   if (correction && norm(correction) !== norm(text)) { const c = el('div', 'better'); c.append(el('span', 'bl', '✏️ Even better:'), modelCard(correction)); b.append(c); }
@@ -1000,7 +1115,7 @@ function finishReview() {
   const r = $('#tkReport'); r.replaceChildren(); r.hidden = false; $('#tkLog').hidden = true; $('.tkin').hidden = true;
   r.append(el('div', 'rpTitle', level[0]), el('div', 'rpAr', level[1] + ` حصلت على ${total} من 15 نجمة`), el('div', 'rpStars', '★'.repeat(Math.round(total / 3)) + '☆'.repeat(5 - Math.round(total / 3))));
   const qs = el('div', 'rpList'); REVIEW[rv.ci].forEach((q, i) => { const row = el('div', 'rpRow'); row.append(el('span', 'rpQ', q.q), el('span', 'rpS', '★'.repeat(rv.stars[i] || 0) + '☆'.repeat(3 - (rv.stars[i] || 0)))); qs.append(row); }); r.append(qs);
-  if (rv.said.length) { r.append(el('div', 'rpH', '🗣️ جمل قلتها بنفسك:')); rv.said.forEach(s => { const row = el('button', 'rpSaid'); row.append(el('span', '', '🔊 ' + s)); row.onclick = () => voice.say(s, { rate: .8 }); r.append(row); }); }
+  if (rv.said.length) { r.append(el('div', 'rpH', '🗣️ جمل قلتها بنفسك:')); rv.said.forEach((s, i) => { const row = el('div', 'rpSaidRow'); const t = el('button', 'rpSaid'); t.append(el('span', '', '🔊 ' + s)); t.onclick = () => voice.say(s, { rate: .8 }); row.append(t); if (rv.saidUrls[i]) { const m = el('button', 'vplay', '▶️ صوتي'); m.onclick = () => playMine(rv.saidUrls[i]); row.append(m); } r.append(row); }); }
   const weak = REVIEW[rv.ci].filter((_, i) => (rv.stars[i] || 0) < 3); if (weak.length) { r.append(el('div', 'rpH', '📌 تدرّب على هذه الجمل:')); weak.forEach(q => r.append(modelCard(q.model))); }
   const acts = el('div', 'ractions'); const again = el('button', 'btn', 'TRY AGAIN ↻'); again.onclick = () => openReview(rv.ci, rv.back); const close = el('button', 'btn ghost', 'CLOSE'); close.onclick = closeReview; acts.append(again, close); r.append(acts);
   sfx('gong'); voice.say(`${level[0]} You got ${total} stars out of 15.`, { v: 'buttery', rate: .85 });
@@ -1012,8 +1127,9 @@ $('#tkSend').onclick = () => reviewSend(false);
 $('#tkInput').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); reviewSend(false); } });
 $('#tkMic').onclick = () => {
   if (!dict) { showMicHelp(); return; } if (rv.busy) return;
-  if (dict.active()) { dict.stop(); return; } talkDict = true; $('#tkInput').value = '';
-  dict.start({ language: 'en-US' }).catch((e) => { talkDict = false; if (STANDALONE) { showMicHelp(e?.code); return; } if (e?.code === 'not_granted' || e?.code === 'unavailable') { dict = null; markMic(); showMicHelp(e.code); } });
+  if (dict.active()) { dict.stop(); return; } $('#tkInput').value = '';
+  captureSpeech(t => { $('#tkInput').value = t; }).then(r => { $('#tkInput').value = ''; if (r.text) reviewSend(true, r); })
+    .catch((e) => { if (STANDALONE) { if (e?.code) lastMicError = e.code; showMicHelp(e?.code); return; } if (e?.code === 'not_granted' || e?.code === 'unavailable') { dict = null; markMic(); showMicHelp(e.code); } });
 };
 let permsCap = null, dictPerm = 'unknown';
 function markMic() { $('#tkMic').classList.toggle('off', !dict); $('#tkMic').title = dict ? 'Speak · تكلّم' : 'Microphone help · مساعدة الميكروفون'; }
@@ -1058,7 +1174,7 @@ function makeWebDict() {
         if (rec) { res(); return; }
         rec = new SR(); rec.lang = language; rec.interimResults = true; rec.continuous = true; rec.maxAlternatives = 1; let started = false;
         rec.onstart = () => { started = true; emit('listening'); res(); };
-        rec.onresult = (e) => { let interim = ''; for (let i = e.resultIndex; i < e.results.length; i++) { const r = e.results[i]; if (r.isFinal) { const t = r[0].transcript.trim(); if (t) H.final.forEach(h => h({ text: ' ' + t })); } else interim += r[0].transcript; } H.partial.forEach(h => h({ text: interim })); };
+        rec.onresult = (e) => { let interim = ''; for (let i = e.resultIndex; i < e.results.length; i++) { const r = e.results[i]; if (r.isFinal) { const t = r[0].transcript.trim(); if (t) H.final.forEach(h => h({ text: ' ' + t, confidence: r[0].confidence })); } else interim += r[0].transcript; } if (interim) H.partial.forEach(h => h({ text: interim })); };
         rec.onerror = (e) => { const code = e.error === 'not-allowed' || e.error === 'service-not-allowed' ? 'not_granted' : e.error === 'audio-capture' ? 'no_mic' : e.error; lastMicError = code; if (!started) rej({ code, message: e.error }); };
         rec.onend = () => { rec = null; emit('idle', 'stopped'); };
         emit('starting'); try { rec.start(); } catch (err) { rec = null; emit('idle'); rej({ code: 'unavailable' }); }
@@ -1070,7 +1186,7 @@ function makeWebDict() {
   };
 }
 let lastMicError = '';
-async function initCaps() { const c = window.claude;
+async function initCaps() { const c = window.claude; drawMyVoice();
   if (!c?.use) { const w = makeWebDict(); if (w) { dict = w; wireDictation(); } $('#senseiNote').hidden = true; return; }
   c.use('permissions').then(p => { permsCap = p; p?.state('dictation').then(v => { dictPerm = v; }).catch(() => {}); }).catch(() => {});
   c.use('tts').then(t => { ttsCap = t; }).catch(() => {}); c.use('dictation').then(d => { dict = d; if (d) wireDictation(); }).catch(() => {});
