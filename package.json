@@ -1,0 +1,7 @@
+{
+  "name": "iron-dojo",
+  "private": true,
+  "type": "module",
+  "scripts": { "build": "node src/build.mjs" },
+  "devDependencies": { "esbuild": "0.24.0", "three": "0.160.0" }
+}
